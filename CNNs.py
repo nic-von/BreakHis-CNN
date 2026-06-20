@@ -1,0 +1,125 @@
+import torch
+import torch.nn as nn
+
+class CustomDeepCNN(nn.Module):
+    def __init__(self):
+        super(CustomDeepCNN, self).__init__()
+
+        # 1ο Block: Είσοδος (3, 224, 224) -> Έξοδος (32, 112, 112)
+        self.block1 = nn.Sequential(
+            nn.Conv2d(3, 32, kernel_size=3, padding=1),
+            nn.BatchNorm2d(32),
+            nn.ReLU(),
+            nn.Conv2d(32, 32, kernel_size=3, padding=1),
+            nn.BatchNorm2d(32),
+            nn.ReLU(),
+            nn.MaxPool2d(2, 2)
+        )
+        
+        self.shortcut1 = nn.Sequential(
+            nn.Conv2d(3, 32, kernel_size=1, stride=2, bias=False),
+            nn.BatchNorm2d(32)
+        )
+
+        # 2ο Block: Έξοδος (64, 56, 56)
+        self.block2 = nn.Sequential(
+            nn.Conv2d(32, 64, kernel_size=3, padding=1),
+            nn.BatchNorm2d(64),
+            nn.ReLU(),
+            nn.Conv2d(64, 64, kernel_size=3, padding=1),
+            nn.BatchNorm2d(64),
+            nn.ReLU(),
+            nn.MaxPool2d(2, 2)
+        )
+        
+        self.shortcut2 = nn.Sequential(
+            nn.Conv2d(32, 64, kernel_size=1, stride=2, bias=False),
+            nn.BatchNorm2d(64)
+        )
+
+        # 3ο Block: Έξοδος (128, 28, 28)
+        self.block3 = nn.Sequential(
+            nn.Conv2d(64, 128, kernel_size=3, padding=1),
+            nn.BatchNorm2d(128),
+            nn.ReLU(),
+            nn.MaxPool2d(2, 2)
+        )
+        
+        self.shortcut3 = nn.Sequential(
+            nn.Conv2d(64, 128, kernel_size=1, stride=2, bias=False),
+            nn.BatchNorm2d(128)
+        )
+
+        # 4ο Block: Έξοδος (256, 14, 14)
+        self.block4 = nn.Sequential(
+            nn.Conv2d(128, 256, kernel_size=3, padding=1),
+            nn.BatchNorm2d(256),
+            nn.ReLU(),
+            nn.MaxPool2d(2, 2)
+        )
+        
+        self.shortcut4 = nn.Sequential(
+            nn.Conv2d(128, 256, kernel_size=1, stride=2, bias=False),
+            nn.BatchNorm2d(256)
+        )
+
+        # Πλήρως Διασυνδεδεμένο Επίπεδο (Classifier)
+        self.classifier = nn.Sequential(
+            nn.AdaptiveAvgPool2d((1, 1)),
+            nn.Flatten(),
+            nn.Linear(256, 128),
+            nn.ReLU(),
+            nn.Dropout(0.5),
+            nn.Linear(128, 2) # 2 κλάσεις: Benign, Malignant
+        )
+
+        # Κοινό ReLU για χρήση μετά την πρόσθεση των residual connections
+        self.relu = nn.ReLU()
+
+    def forward(self, x):
+        x = self.relu(self.block1(x) + self.shortcut1(x))
+        x = self.relu(self.block2(x) + self.shortcut2(x))
+        x = self.relu(self.block3(x) + self.shortcut3(x))
+        x = self.relu(self.block4(x) + self.shortcut4(x))
+        x = self.classifier(x)
+        return x
+
+
+
+class ShallowCNN(nn.Module):
+    """Ρηχό δίκτυο: μόνο 2 συνελικτικά blocks (σε αντίθεση με τα 6 conv του βαθιού).
+    Κρατάει χωρικά χαρακτηριστικά 4x4 (αντί να τα συμπιέζει σε 1x1) ώστε να έχει
+    πραγματική χωρητικότητα μάθησης χωρίς να γίνεται «βαθύ»."""
+
+    def __init__(self):
+        super(ShallowCNN, self).__init__()
+        # 1ο Block: (3, 224, 224) -> (32, 112, 112)
+        # 2ο Block: -> (64, 56, 56)
+        self.features = nn.Sequential(
+            nn.Conv2d(3, 32, kernel_size=3, padding=1),
+            nn.BatchNorm2d(32),
+            nn.ReLU(),
+            nn.MaxPool2d(2, 2),
+
+            nn.Conv2d(32, 64, kernel_size=3, padding=1),
+            nn.BatchNorm2d(64),
+            nn.ReLU(),
+            nn.MaxPool2d(2, 2),
+        )
+
+        # Πλήρως Διασυνδεδεμένο Επίπεδο (Dense)
+        # AdaptiveAvgPool σε 4x4 -> κρατάει 64*4*4 = 1024 χαρακτηριστικά
+        self.classifier = nn.Sequential(
+            nn.AdaptiveAvgPool2d((4, 4)),
+            nn.Flatten(),
+            nn.Linear(64 * 4 * 4, 128),
+            nn.ReLU(),
+            nn.Dropout(0.4),
+            nn.Linear(128, 2) # 2 κλάσεις: Benign, Malignant
+        )
+
+
+    def forward(self, x):
+        x = self.features(x)
+        x = self.classifier(x)
+        return x
