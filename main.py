@@ -1,14 +1,26 @@
+import CNNs as cnn
 import dataManager as dm
 import training as tr
 
 if __name__ == '__main__':
-    # 1. Αρχικοποίηση του Data Manager
+    # 1. Διαχείριση Δεδομένων
     manager = dm.BreaKHisDataManager(batch_size=32, num_workers=4)
-    
-    # 2. Προετοιμασία δεδομένων και dataloaders
     manager.prepare_data()
     manager.get_dataloaders()
     manager.print_stats()
-    
-    # 3. Εκκίνηση εκπαίδευσης περνώντας το instance
-    tr.train_model(manager)
+
+    # 2. Αρχικοποίηση Μοντέλου (π.χ. CustomDeepCNN ή ShallowCNN)
+    model = cnn.ShallowCNN()
+
+    # 3. Αρχικοποίηση και Εκκίνηση του Trainer
+    trainer = tr.ModelTrainer(
+        model=model,
+        train_loader=manager.train_loader,
+        val_loader=manager.val_loader,
+        learning_rate=0.0001,
+        num_epochs=10,
+        checkpoint_path="best_model.pth"
+    )
+
+    # Έναρξη του training loop
+    trained_model = trainer.train()
