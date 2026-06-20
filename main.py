@@ -1,8 +1,14 @@
-import CNNs as cnn
 import dataManager as dm
 import training as tr
-import torch
-import gc
 
 if __name__ == '__main__':
-    tr.train_model()
+    # 1. Αρχικοποίηση του Data Manager
+    manager = dm.BreaKHisDataManager(batch_size=32, num_workers=4)
+    
+    # 2. Προετοιμασία δεδομένων και dataloaders
+    manager.prepare_data()
+    manager.get_dataloaders()
+    manager.print_stats()
+    
+    # 3. Εκκίνηση εκπαίδευσης περνώντας το instance
+    tr.train_model(manager)
