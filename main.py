@@ -16,15 +16,15 @@ if __name__ == '__main__':
     manager.print_stats()
 
     # 2. Αρχικοποίηση Μοντέλου (π.χ. CustomDeepCNN ή ShallowCNN)
-    model = cnn.CustomDeepCNN()
+    model = cnn.ShallowCNN()
 
     # 3. Αρχικοποίηση και Εκκίνηση του Trainer
     trainer = tr.ModelTrainer(
         model=model,
         train_loader=manager.train_loader,
         val_loader=manager.val_loader,
-        learning_rate=0.0001,
-        num_epochs=5,
+        learning_rate=0.001,
+        num_epochs=20,
         checkpoint_path="best_model.pth"
     )
 

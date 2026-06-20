@@ -18,6 +18,7 @@ class ModelTrainer:
         self.val_loader = val_loader
         self.num_epochs = num_epochs
         self.checkpoint_path = checkpoint_path
+        self.last_model_path = "last_model.pth"
         self.best_val_acc = 0.0
         self.history = {"train_loss": [], "train_acc": [], "val_loss": [], "val_acc": []}
 
@@ -71,11 +72,17 @@ class ModelTrainer:
                   f"Train Loss: {train_loss:.4f} - Train Acc: {train_acc:.2f}% | "
                   f"Val Loss: {val_loss:.4f} - Val Acc: {val_acc:.2f}%{flag}")
 
+            print(f"Epoch [{epoch+1}/{self.num_epochs}] "
+                  f"Train Loss: {train_loss:.4f} - Train Acc: {train_acc:.2f}% | "
+                  f"Val Loss: {val_loss:.4f} - Val Acc: {val_acc:.2f}%{flag}")
+
+        torch.save(self.model.state_dict(), self.last_model_path)
+
         print(f"\nΟλοκληρώθηκε. Καλύτερο Val Acc: {self.best_val_acc:.2f}% "
               f"(αποθηκεύτηκε στο {os.path.abspath(self.checkpoint_path)})")
         
         # Επαναφορά των βαρών του καλύτερου μοντέλου
-        self.model.load_state_dict(torch.load(self.checkpoint_path))
+        self.model.load_state_dict(torch.load(self.last_model_path))
         return self.model
 
     def _train_epoch(self):
