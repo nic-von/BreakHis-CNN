@@ -19,6 +19,7 @@ class ModelTrainer:
         self.num_epochs = num_epochs
         self.checkpoint_path = checkpoint_path
         self.best_val_acc = 0.0
+        self.history = {"train_loss": [], "train_acc": [], "val_loss": [], "val_acc": []}
 
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -52,6 +53,10 @@ class ModelTrainer:
         for epoch in range(self.num_epochs):
             train_loss, train_acc = self._train_epoch()
             val_loss, val_acc = self._evaluate(self.val_loader)
+            self.history["train_loss"].append(train_loss)
+            self.history["train_acc"].append(train_acc)
+            self.history["val_loss"].append(val_loss)
+            self.history["val_acc"].append(val_acc)
 
             self.scheduler.step(val_loss)
 
@@ -121,6 +126,37 @@ class ModelTrainer:
 
         return val_loss / len(dataloader), 100 * correct / total
     
+    def plot_history(self, save_path="training_curves.png"):
+        epochs = range(1, len(self.history["train_loss"]) + 1)
+
+        plt.figure(figsize=(10, 4))
+
+        # Loss curve
+        plt.subplot(1, 2, 1)
+        plt.plot(epochs, self.history["train_loss"], label="Train Loss")
+        plt.plot(epochs, self.history["val_loss"], label="Validation Loss")
+        plt.xlabel("Epoch")
+        plt.ylabel("Loss")
+        plt.title("Training / Validation Loss")
+        plt.legend()
+        plt.grid(True)
+
+        # Accuracy curve
+        plt.subplot(1, 2, 2)
+        plt.plot(epochs, self.history["train_acc"], label="Train Accuracy")
+        plt.plot(epochs, self.history["val_acc"], label="Validation Accuracy")
+        plt.xlabel("Epoch")
+        plt.ylabel("Accuracy (%)")
+        plt.title("Training / Validation Accuracy")
+        plt.legend()
+        plt.grid(True)
+
+        plt.tight_layout()
+        plt.savefig(save_path, dpi=120, bbox_inches="tight")
+        plt.close()
+
+        print(f"-> Αποθηκεύτηκαν τα training curves στο: {os.path.abspath(save_path)}")
+        
 class ModelTester:
     """Αξιολόγηση του εκπαιδευμένου μοντέλου στο test set + οπτικά παραδείγματα."""
 

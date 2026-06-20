@@ -7,6 +7,9 @@ from PIL import Image
 from sklearn.model_selection import train_test_split
 
 DATA_DIR = "archive/BreaKHis_v1/BreaKHis_v1/histology_slides/breast"
+IMG_SIZE = 224 
+IMAGENET_MEAN = [0.485, 0.456, 0.406]
+IMAGENET_STD = [0.229, 0.224, 0.225]
 
 class BreakHisDataset(Dataset):
     def __init__(self, file_paths, labels, transform=None):
@@ -74,19 +77,43 @@ class BreaKHisDataManager:
         return paths, labels
         
     def get_dataloaders(self):
-        transform = transforms.Compose([
+        train_transform = transforms.Compose([
+            transforms.Resize((IMG_SIZE, IMG_SIZE)),
+            transforms.RandomHorizontalFlip(),
+            transforms.RandomVerticalFlip(),
+            transforms.RandomRotation(20),
+            transforms.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2, hue=0.05),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD)
+        ])
+
+        val_transform = transforms.Compose([
             transforms.Resize((224, 224)),
             transforms.ToTensor(),
             transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
         ])
         
-        self.train_dataset = BreakHisDataset(self.train_paths, self.train_labels, transform=transform)
-        self.val_dataset = BreakHisDataset(self.val_paths, self.val_labels, transform=transform)
-        self.test_dataset = BreakHisDataset(self.test_paths, self.test_labels, transform=transform)
+        self.train_dataset = BreakHisDataset(self.train_paths, self.train_labels, transform=train_transform)
+        self.val_dataset = BreakHisDataset(self.val_paths, self.val_labels, transform=val_transform)
+        self.test_dataset = BreakHisDataset(self.test_paths, self.test_labels, transform=val_transform)
 
-        self.train_loader = DataLoader(self.train_dataset, batch_size=self.batch_size, shuffle=True, num_workers=self.num_workers)
-        self.val_loader = DataLoader(self.val_dataset, batch_size=self.batch_size, shuffle=False, num_workers=self.num_workers)
-        self.test_loader = DataLoader(self.test_dataset, batch_size=self.batch_size, shuffle=False, num_workers=self.num_workers)
+        pin_memory = torch.cuda.is_available()
+        # persistent_workers + μικρό prefetch: οι workers δεν ξαναδημιουργούνται κάθε epoch
+        # (σημαντικό σε Windows) χωρίς να φουσκώνει η RAM από τεράστια prefetch buffers.
+        train_kwargs = dict(num_workers=self.num_workers, pin_memory=pin_memory)
+        if self.num_workers > 0:
+            train_kwargs.update(persistent_workers=True, prefetch_factor=2)
+
+        # Το test τρέχει μία φορά στο τέλος: λίγοι, μη-persistent workers ώστε να μην
+        # κρατιούνται ζωντανές διεργασίες (απέτρεψε το WinError 1455 / paging file).
+        eval_workers = min(2, self.num_workers)
+        eval_kwargs = dict(num_workers=eval_workers, pin_memory=True)
+        if eval_workers > 0:
+            eval_kwargs.update(prefetch_factor=2)
+
+        self.train_loader = DataLoader(self.train_dataset, batch_size=self.batch_size, shuffle=True, **train_kwargs)
+        self.val_loader = DataLoader(self.val_dataset, batch_size=self.batch_size, shuffle=False, **eval_kwargs)
+        self.test_loader = DataLoader(self.test_dataset, batch_size=self.batch_size, shuffle=False, **eval_kwargs)
 
     def _label_distribution(self, labels):
         neg = labels.count(0)
