@@ -24,3 +24,8 @@ if __name__ == '__main__':
 
     # Έναρξη του training loop
     trained_model = trainer.train()
+
+    # 4. Αξιολόγηση του καλύτερου μοντέλου στο test set
+    tester = tr.ModelTester(trained_model, manager.test_loader, manager.test_dataset)
+    tester.evaluate()
+    tester.show_examples(n=5, save_path="prediction_examples.png")

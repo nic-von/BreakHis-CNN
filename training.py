@@ -1,7 +1,14 @@
 import os
+import numpy as np
+import matplotlib.pyplot as plt
 import torch
 import torch.nn as nn
 import torch.optim as optim
+from sklearn.metrics import confusion_matrix, classification_report
+
+CLASS_NAMES = ["Benign", "Malignant"]
+IMAGENET_MEAN = [0.485, 0.456, 0.406]
+IMAGENET_STD = [0.229, 0.224, 0.225]
 
 class ModelTrainer:
     def __init__(self, model, train_loader, val_loader, learning_rate=1e-3, num_epochs=20,
@@ -13,11 +20,15 @@ class ModelTrainer:
         self.checkpoint_path = checkpoint_path
         self.best_val_acc = 0.0
 
-        if not torch.cuda.is_available():
-            raise RuntimeError("PyTorch cannot detect your GPU! Please check your PyTorch CUDA installation.")
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-        self.device = torch.device("cuda")
-        print(f"Επιτυχής σύνδεση με GPU: {torch.cuda.get_device_name(0)}")
+        if self.device.type == "cuda":
+            print(f"GPU: {torch.cuda.get_device_name(0)}")
+            torch.backends.cudnn.benchmark = True
+            self.scaler = torch.amp.GradScaler("cuda")
+        else:
+            print("Χρήση CPU")
+            self.scaler = None
 
         # Περιορισμός των CPU threads της κύριας διεργασίας
         torch.set_num_threads(4)
@@ -109,3 +120,108 @@ class ModelTrainer:
                 correct += (predicted == labels).sum().item()
 
         return val_loss / len(dataloader), 100 * correct / total
+    
+class ModelTester:
+    """Αξιολόγηση του εκπαιδευμένου μοντέλου στο test set + οπτικά παραδείγματα."""
+
+    def __init__(self, model, test_loader, test_dataset, device=None):
+        self.model = model
+        self.test_loader = test_loader
+        self.test_dataset = test_dataset
+        self.device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.model = self.model.to(self.device)
+
+    @torch.no_grad()
+    def evaluate(self):
+        self.model.eval()
+        all_preds, all_labels = [], []
+
+        for images, labels in self.test_loader:
+            images = images.to(self.device, non_blocking=True)
+            with torch.amp.autocast('cuda', enabled=self.device.type == 'cuda'):
+                outputs = self.model(images)
+            preds = torch.max(outputs, 1)[1]
+            all_preds.extend(preds.cpu().numpy())
+            all_labels.extend(labels.numpy())
+
+        all_preds = np.array(all_preds)
+        all_labels = np.array(all_labels)
+        acc = 100 * (all_preds == all_labels).mean()
+
+        print("\n" + "=" * 60)
+        print("ΑΠΟΤΕΛΕΣΜΑΤΑ ΣΤΟ TEST SET")
+        print("=" * 60)
+        print(f"Test Accuracy: {acc:.2f}%  ({(all_preds == all_labels).sum()}/{len(all_labels)})")
+        print("\nConfusion Matrix (γραμμές = αληθινό, στήλες = πρόβλεψη):")
+        cm = confusion_matrix(all_labels, all_preds, labels=range(len(CLASS_NAMES)))
+        header = "              " + "".join(f"{name:>12}" for name in CLASS_NAMES)
+        print(header)
+        for i, name in enumerate(CLASS_NAMES):
+            print(f"{name:>12}  " + "".join(f"{v:>12}" for v in cm[i]))
+        print("\nClassification Report:")
+        print(classification_report(all_labels, all_preds, target_names=CLASS_NAMES,
+                                     digits=4, zero_division=0))
+
+        self._save_confusion_matrix(cm)
+        return acc, cm
+
+    def _save_confusion_matrix(self, cm, save_path="confusion_matrix.png"):
+        fig, ax = plt.subplots(figsize=(5, 4.5))
+        im = ax.imshow(cm, cmap="Blues")
+        ax.set_xticks(range(len(CLASS_NAMES)), labels=CLASS_NAMES)
+        ax.set_yticks(range(len(CLASS_NAMES)), labels=CLASS_NAMES)
+        ax.set_xlabel("Πρόβλεψη")
+        ax.set_ylabel("Αληθινό")
+        ax.set_title("Confusion Matrix (Test)")
+        thresh = cm.max() / 2.0
+        for i in range(len(CLASS_NAMES)):
+            for j in range(len(CLASS_NAMES)):
+                ax.text(j, i, str(cm[i, j]), ha="center", va="center",
+                        color="white" if cm[i, j] > thresh else "black", fontsize=13)
+        fig.colorbar(im, ax=ax)
+        fig.tight_layout()
+        fig.savefig(save_path, dpi=120, bbox_inches="tight")
+        plt.close(fig)
+        print(f"-> Αποθηκεύτηκε confusion matrix στο: {os.path.abspath(save_path)}")
+
+    @torch.no_grad()
+    def show_examples(self, n=8, save_path="test_predictions.png"):
+        """Επιλέγει τυχαίες test εικόνες, τις ταξινομεί και αποθηκεύει εικόνα με Πρόβλεψη vs Αληθινό."""
+        self.model.eval()
+        idxs = np.random.choice(len(self.test_dataset), size=min(n, len(self.test_dataset)), replace=False)
+
+        cols = 4
+        rows = (len(idxs) + cols - 1) // cols
+        fig, axes = plt.subplots(rows, cols, figsize=(cols * 3, rows * 3.2))
+        axes = np.array(axes).reshape(-1)
+
+        for ax, idx in zip(axes, idxs):
+            image, label = self.test_dataset[idx]
+            inp = image.unsqueeze(0).to(self.device)
+            with torch.amp.autocast('cuda', enabled=self.device.type == 'cuda'):
+                output = self.model(inp)
+            probs = torch.softmax(output, dim=1)[0]
+            pred = int(torch.argmax(probs))
+            true = label.item()
+
+            ax.imshow(self.denormalize(image))
+            color = "green" if pred == true else "red"
+            ax.set_title(f"Pred: {CLASS_NAMES[pred]} ({probs[pred]*100:.0f}%)\nTrue: {CLASS_NAMES[true]}",
+                         color=color, fontsize=10)
+            ax.axis("off")
+        for ax in axes[len(idxs):]:
+            ax.axis("off")
+
+        fig.suptitle("Παραδείγματα προβλέψεων στο Test set (πράσινο=σωστό, κόκκινο=λάθος)", fontsize=12)
+        fig.tight_layout()
+        fig.savefig(save_path, dpi=120, bbox_inches="tight")
+        plt.close(fig)
+        print(f"-> Αποθηκεύτηκαν παραδείγματα προβλέψεων στο: {os.path.abspath(save_path)}")
+
+    @staticmethod
+    def denormalize(tensor):
+        """Αναιρεί την κανονικοποίηση ImageNet ώστε η εικόνα να είναι εμφανίσιμη."""
+        mean = torch.tensor(IMAGENET_MEAN).view(3, 1, 1)
+        std = torch.tensor(IMAGENET_STD).view(3, 1, 1)
+        img = tensor.cpu() * std + mean
+        return img.clamp(0, 1).permute(1, 2, 0).numpy()
