@@ -1,13 +1,14 @@
 import os
 import glob
 import torch
-from torch.utils.data import Dataset, DataLoader, random_split
+from torch.utils.data import Dataset, DataLoader
 from torchvision import transforms
 from PIL import Image
+from sklearn.model_selection import train_test_split
 
 DATA_DIR = "archive/BreaKHis_v1/BreaKHis_v1/histology_slides/breast"
 
-# 1. Custom Dataset που καταγράφει το Patient ID
+# 1. Custom Dataset
 class BreakHisDataset(Dataset):
     def __init__(self, file_paths, labels, transform=None):
         self.file_paths = file_paths
@@ -27,87 +28,62 @@ class BreakHisDataset(Dataset):
         return image, torch.tensor(label, dtype=torch.long)
 
 # Συλλογή αρχείων
-all_paths = glob.glob(f"{DATA_DIR}/**/*.png", recursive=True)
+all_paths = glob.glob(os.path.join(DATA_DIR, "**", "*.png"), recursive=True)
 
-# Δημιουργούμε ένα λεξικό (dictionary) όπου κάθε Patient ID θα έχει τη λίστα με τις εικόνες του
+# Mapping Patient IDs to data
 patient_to_data = {}
-
 for p in all_paths:
     filename = os.path.basename(p)
     parts = filename.split('-')
     if len(parts) >= 3:
-        # Εξαγωγή του Patient ID (π.χ. "14-4659")
-        patient_id = parts[0].split('_')[-1] + "-" + parts[1]
+        patient_id = parts[1] + "-" + parts[2]
         label = 1 if "malignant" in p.lower() else 0
-
         if patient_id not in patient_to_data:
             patient_to_data[patient_id] = []
-
-        # Αποθηκεύουμε το path και το label μαζί για τον συγκεκριμένο ασθενή
         patient_to_data[patient_id].append((p, label))
 
-# Έλεγχος αν βρέθηκαν δεδομένα
 if not patient_to_data:
-    raise ValueError("No image files found. Please ensure the dataset path is correct.")
+    print("WARNING: No data found. Ensure the data directory exists and contains .png files.")
+else:
+    unique_patients = list(patient_to_data.keys())
 
-# Μετατρέπουμε τους μοναδικούς ασθενείς σε μια λίστα
-unique_patients = list(patient_to_data.keys())
+    # =========================================================================
+    # USING SCIKIT-LEARN FOR SPLITTING
+    # =========================================================================
+    # Split 1: Train vs Temporary (30% for Val+Test)
+    train_p, temp_p = train_test_split(unique_patients, test_size=0.30, random_state=42)
+    
+    # Split 2: Val vs Test (Split the 30% into 15%/15%)
+    val_p, test_p = train_test_split(temp_p, test_size=0.50, random_state=42)
 
-# =========================================================================
-# 2. PATIENT-LEVEL SPLIT ΣΕ TRAIN / VAL / TEST (PyTorch random_split)
-# =========================================================================
-# Ορίζουμε τα ποσοστά (70% Train, 15% Val, 15% Test)
-total_patients = len(unique_patients)
-train_size = int(0.70 * total_patients)
-val_size = int(0.15 * total_patients)
-test_size = total_patients - train_size - val_size  # Εξασφαλίζει ότι δεν χάνεται κανένας ασθενής λόγω στρογγυλοποίησης
+    def get_paths_and_labels(patient_list):
+        paths, labels = [], []
+        for p_id in patient_list:
+            for path, label in patient_to_data[p_id]:
+                paths.append(path)
+                labels.append(label)
+        return paths, labels
 
-# Χρησιμοποιούμε το random_split του εργαστηρίου για να σπάσουμε τη λίστα των ασθενών στα 3
-torch.manual_seed(42)  # Για σταθερά και αναπαραγώγιμα αποτελέσματα
-train_patients, val_patients, test_patients = random_split(
-    unique_patients, [train_size, val_size, test_size]
-)
+    train_paths, train_labels = get_paths_and_labels(train_p)
+    val_paths, val_labels = get_paths_and_labels(val_p)
+    test_paths, test_labels = get_paths_and_labels(test_p)
 
-# 3. Συγκέντρωση των paths και labels με βάση το 3-way split των ασθενών
-train_paths, train_labels = [], []
-for patient in train_patients:
-    for path, label in patient_to_data[patient]:
-        train_paths.append(path)
-        train_labels.append(label)
+    # Transformations
+    transform = transforms.Compose([
+        transforms.Resize((224, 224)),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+    ])
 
-val_paths, val_labels = [], []
-for patient in val_patients:
-    for path, label in patient_to_data[patient]:
-        val_paths.append(path)
-        val_labels.append(label)
+    # Datasets & Loaders
+    train_dataset = BreakHisDataset(train_paths, train_labels, transform=transform)
+    val_dataset = BreakHisDataset(val_paths, val_labels, transform=transform)
+    test_dataset = BreakHisDataset(test_paths, test_labels, transform=transform)
 
-test_paths, test_labels = [], []
-for patient in test_patients:
-    for path, label in patient_to_data[patient]:
-        test_paths.append(path)
-        test_labels.append(label)
+    train_loader = DataLoader(train_dataset, batch_size=32, shuffle=True)
+    val_loader = DataLoader(val_dataset, batch_size=32, shuffle=False)
+    test_loader = DataLoader(test_dataset, batch_size=32, shuffle=False)
 
-# Transformations
-transform = transforms.Compose([
-    transforms.Resize((224, 224)),
-    transforms.ToTensor(),
-    transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
-])
-
-# Δημιουργία των 3 τελικών Datasets
-train_dataset = BreakHisDataset(train_paths, train_labels, transform=transform)
-val_dataset = BreakHisDataset(val_paths, val_labels, transform=transform)
-test_dataset = BreakHisDataset(test_paths, test_labels, transform=transform)
-
-# Δημιουργία των 3 DataLoaders
-train_loader = DataLoader(train_dataset, batch_size=32, shuffle=True)
-val_loader = DataLoader(val_dataset, batch_size=32, shuffle=False)
-test_loader = DataLoader(test_dataset, batch_size=32, shuffle=False)
-
-# Εκτύπωση αποτελεσμάτων ελέγχου
-print(f"Συνολικοί Ασθενείς στο Dataset: {total_patients}")
-print(f"-> Ασθενείς ανά Split — Train: {len(train_patients)}, Val: {len(val_patients)}, Test: {len(test_patients)}")
-print("-" * 50)
-print(f"Συνολικές Εικόνες Train: {len(train_dataset)}")
-print(f"Συνολικές Εικόνες Validation: {len(val_dataset)}")
-print(f"Συνολικές Εικόνες Test: {len(test_dataset)}")
+    print(f"Total Patients: {len(unique_patients)}")
+    print(f"Train/Val/Test Patients: {len(train_p)} / {len(val_p)} / {len(test_p)}")
+    print(f"Train/Val/Test Images: {len(train_dataset)} / {len(val_dataset)} / {len(test_dataset)}")
