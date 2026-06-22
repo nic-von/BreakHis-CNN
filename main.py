@@ -10,22 +10,24 @@ import training as tr
 
 if __name__ == '__main__':
     # 1. Διαχείριση Δεδομένων
-    manager = dm.BreaKHisDataManager(batch_size=32, num_workers=4)
+    manager = dm.BreaKHisDataManager(batch_size=98, num_workers=4)
     manager.prepare_data()
     manager.get_dataloaders()
     manager.print_stats()
 
     # 2. Αρχικοποίηση Μοντέλου (π.χ. CustomDeepCNN ή ShallowCNN)
-    model = cnn.ShallowCNN()
+    model = cnn.CustomDeepCNN()
 
     # 3. Αρχικοποίηση και Εκκίνηση του Trainer
     trainer = tr.ModelTrainer(
         model=model,
         train_loader=manager.train_loader,
         val_loader=manager.val_loader,
-        learning_rate=0.001,
-        num_epochs=20,
-        checkpoint_path="best_model.pth"
+        learning_rate=0.0003,
+        num_epochs=20 if isinstance(model, cnn.ShallowCNN) else 30,
+        balanced_validation_path="best_balanced_model.pth",
+        last_model_path="last_model.pth",
+        best_validation_path="best_validation_model.pth"
     )
 
     # Έναρξη του training loop
@@ -35,4 +37,4 @@ if __name__ == '__main__':
     # 4. Αξιολόγηση του καλύτερου μοντέλου στο test set
     tester = tr.ModelTester(trained_model, manager.test_loader, manager.test_dataset)
     tester.evaluate()
-    tester.show_examples(n=5, save_path="prediction_examples.png")
+    tester.show_examples(n=12, save_path="prediction_examples.png")

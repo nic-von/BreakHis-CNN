@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import torch
 import torch.nn as nn
 import torch.optim as optim
-from sklearn.metrics import confusion_matrix, classification_report
+from sklearn.metrics import confusion_matrix, classification_report, balanced_accuracy_score
 
 CLASS_NAMES = ["Benign", "Malignant"]
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
@@ -12,15 +12,17 @@ IMAGENET_STD = [0.229, 0.224, 0.225]
 
 class ModelTrainer:
     def __init__(self, model, train_loader, val_loader, learning_rate=1e-3, num_epochs=20,
-                 class_weights=None, checkpoint_path="best_model.pth"):
+                 class_weights=None, balanced_validation_path="best_balanced_model.pth", last_model_path="last_model.pth", best_validation_path="best_validation_model.pth"):
         self.model = model
         self.train_loader = train_loader
         self.val_loader = val_loader
         self.num_epochs = num_epochs
-        self.checkpoint_path = checkpoint_path
-        self.last_model_path = "last_model.pth"
+        self.balanced_validation_path = balanced_validation_path
+        self.last_model_path = last_model_path
+        self.best_validation_path = best_validation_path
         self.best_val_acc = 0.0
-        self.history = {"train_loss": [], "train_acc": [], "val_loss": [], "val_acc": []}
+        self.best_val_balanced_acc = 0.0
+        self.history = {"train_loss": [], "train_acc": [], "val_loss": [], "val_acc": [], "val_balanced_acc": []}
 
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -53,36 +55,49 @@ class ModelTrainer:
 
         for epoch in range(self.num_epochs):
             train_loss, train_acc = self._train_epoch()
-            val_loss, val_acc = self._evaluate(self.val_loader)
+            val_loss, val_acc, val_bal_acc = self._evaluate(self.val_loader)
             self.history["train_loss"].append(train_loss)
             self.history["train_acc"].append(train_acc)
             self.history["val_loss"].append(val_loss)
             self.history["val_acc"].append(val_acc)
-
+            self.history["val_balanced_acc"].append(val_bal_acc)
             self.scheduler.step(val_loss)
 
+#=============================================================================
             # Αποθήκευση του καλύτερου μοντέλου (βάσει val accuracy)
-            flag = ""
+            flag_parts = []
+
+            if val_bal_acc > self.best_val_balanced_acc:
+                self.best_val_balanced_acc = val_bal_acc
+                torch.save(self.model.state_dict(), self.balanced_validation_path)
+                flag_parts.append("best balanced validation saved")
+
             if val_acc > self.best_val_acc:
                 self.best_val_acc = val_acc
-                torch.save(self.model.state_dict(), self.checkpoint_path)
-                flag = "  <-- best (saved)"
+                torch.save(self.model.state_dict(), self.best_validation_path)
+                flag_parts.append("best validation saved")
+
+            flag = ""
+            if flag_parts:
+                flag = "  <-- " + " + ".join(flag_parts)
 
             print(f"Epoch [{epoch+1}/{self.num_epochs}] "
                   f"Train Loss: {train_loss:.4f} - Train Acc: {train_acc:.2f}% | "
-                  f"Val Loss: {val_loss:.4f} - Val Acc: {val_acc:.2f}%{flag}")
-
-            print(f"Epoch [{epoch+1}/{self.num_epochs}] "
-                  f"Train Loss: {train_loss:.4f} - Train Acc: {train_acc:.2f}% | "
-                  f"Val Loss: {val_loss:.4f} - Val Acc: {val_acc:.2f}%{flag}")
+                  f"Val Loss: {val_loss:.4f} - Val Acc: {val_acc:.2f}% - Val Balanced Acc: {val_bal_acc:.2f}%{flag}")
 
         torch.save(self.model.state_dict(), self.last_model_path)
+#================================================================================
 
         print(f"\nΟλοκληρώθηκε. Καλύτερο Val Acc: {self.best_val_acc:.2f}% "
-              f"(αποθηκεύτηκε στο {os.path.abspath(self.checkpoint_path)})")
+              f"(αποθηκεύτηκε στο {os.path.abspath(self.best_validation_path)})")
         
+        print(f"\nΟλοκληρώθηκε. Καλύτερο Val Balanced Acc: {self.best_val_balanced_acc:.2f}% "
+              f"(αποθηκεύτηκε στο {os.path.abspath(self.balanced_validation_path)})")
+
+        print(f"Τελευταίο μοντέλο αποθηκεύτηκε στο: {os.path.abspath(self.last_model_path)}")
+
         # Επαναφορά των βαρών του καλύτερου μοντέλου
-        self.model.load_state_dict(torch.load(self.last_model_path))
+        self.model.load_state_dict(torch.load(self.balanced_validation_path))
         return self.model
 
     def _train_epoch(self):
@@ -116,22 +131,32 @@ class ModelTrainer:
     def _evaluate(self, dataloader):
         self.model.eval()
         val_loss, correct, total = 0.0, 0, 0
+        all_preds, all_labels = [], []
 
         with torch.no_grad():
             for images, labels in dataloader:
                 images = images.to(self.device, non_blocking=True, memory_format=torch.channels_last)
                 labels = labels.to(self.device, non_blocking=True)
 
-                with torch.amp.autocast('cuda'):
+                with torch.amp.autocast("cuda", enabled=self.device.type == "cuda"):
                     outputs = self.model(images)
                     loss = self.criterion(outputs, labels)
 
                 val_loss += loss.item()
-                _, predicted = torch.max(outputs.data, 1)
+
+                _, predicted = torch.max(outputs, 1)
+
                 total += labels.size(0)
                 correct += (predicted == labels).sum().item()
 
-        return val_loss / len(dataloader), 100 * correct / total
+                all_preds.extend(predicted.cpu().numpy())
+                all_labels.extend(labels.cpu().numpy())
+
+        avg_loss = val_loss / len(dataloader)
+        acc = 100 * correct / total
+        bal_acc = 100 * balanced_accuracy_score(all_labels, all_preds)
+
+        return avg_loss, acc, bal_acc
     
     def plot_history(self, save_path="training_curves.png"):
         epochs = range(1, len(self.history["train_loss"]) + 1)
@@ -152,6 +177,7 @@ class ModelTrainer:
         plt.subplot(1, 2, 2)
         plt.plot(epochs, self.history["train_acc"], label="Train Accuracy")
         plt.plot(epochs, self.history["val_acc"], label="Validation Accuracy")
+        plt.plot(epochs, self.history["val_balanced_acc"], label="Validation Balanced Accuracy")
         plt.xlabel("Epoch")
         plt.ylabel("Accuracy (%)")
         plt.title("Training / Validation Accuracy")
