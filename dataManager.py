@@ -30,7 +30,7 @@ class BreakHisDataset(Dataset):
         return image, torch.tensor(label, dtype=torch.long)
 
 class BreaKHisDataManager:
-    def __init__(self, data_dir=DATA_DIR, batch_size=32, num_workers=4, seed=0):
+    def __init__(self, data_dir=DATA_DIR, batch_size=32, num_workers=4, seed=80):
         self.data_dir = data_dir
         self.batch_size = batch_size
         self.num_workers = num_workers
@@ -57,35 +57,21 @@ class BreaKHisDataManager:
         unique_patients = list(patient_to_data.keys())
         patient_labels = [patient_to_data[p][0][1] for p in unique_patients]
 
-        best_score = float("inf")
-        best_split = None
+        train_p, temp_p, train_y, temp_y = train_test_split(
+            unique_patients,
+            patient_labels,
+            test_size=0.30,
+            random_state=self.seed,
+            stratify=patient_labels
+        )
 
-        for seed in range(self.seed, self.seed + 100):
-            train_p, temp_p, train_y, temp_y = train_test_split(
-                unique_patients,
-                patient_labels,
-                test_size=0.30,
-                random_state=seed,
-                stratify=patient_labels
-            )
-
-            val_p, test_p, val_y, test_y = train_test_split(
-                temp_p,
-                temp_y,
-                test_size=0.50,
-                random_state=seed,
-                stratify=temp_y
-            )
-
-            score = self.split_score(train_p, val_p, test_p, patient_to_data)
-
-            if score < best_score:
-                best_score = score
-                best_split = (train_p, val_p, test_p, seed)
-
-        train_p, val_p, test_p, best_seed = best_split
-
-        print(f"Best split seed: {best_seed} | score: {best_score:.4f}")
+        val_p, test_p, val_y, test_y = train_test_split(
+            temp_p,
+            temp_y,
+            test_size=0.50,
+            random_state=self.seed,
+            stratify=temp_y
+        )
 
         self.train_paths, self.train_labels = self.get_paths_and_labels(train_p, patient_to_data)
         self.val_paths, self.val_labels = self.get_paths_and_labels(val_p, patient_to_data)
@@ -95,53 +81,6 @@ class BreaKHisDataManager:
         self.train_patients_count = len(train_p)
         self.val_patients_count = len(val_p)
         self.test_patients_count = len(test_p)
-
-    def get_image_labels(self,patient_list, patient_to_data):
-        labels = []
-        for p_id in patient_list:
-            labels.extend([label for _, label in patient_to_data[p_id]])
-        return labels
-
-
-    def malignant_ratio(self, labels):
-        if len(labels) == 0:
-            return 0.0
-        return sum(labels) / len(labels)
-
-
-    def split_score(self,train_p, val_p, test_p, patient_to_data):
-        train_labels = self.get_image_labels(train_p, patient_to_data)
-        val_labels = self.get_image_labels(val_p, patient_to_data)
-        test_labels = self.get_image_labels(test_p, patient_to_data)
-
-        total_images = len(train_labels) + len(val_labels) + len(test_labels)
-        total_labels = train_labels + val_labels + test_labels
-
-        target_ratio = self.malignant_ratio(total_labels)
-
-        train_ratio = self.malignant_ratio(train_labels)
-        val_ratio = self.malignant_ratio(val_labels)
-        test_ratio = self.malignant_ratio(test_labels)
-
-        train_size = len(train_labels) / total_images
-        val_size = len(val_labels) / total_images
-        test_size = len(test_labels) / total_images
-
-        # Θέλουμε περίπου 70/15/15 split και παρόμοιο malignant ratio σε όλα τα splits
-        ratio_error = (
-            abs(train_ratio - target_ratio) +
-            abs(val_ratio - target_ratio) +
-            abs(test_ratio - target_ratio)
-        )
-
-        size_error = (
-            abs(train_size - 0.70) +
-            abs(val_size - 0.15) +
-            abs(test_size - 0.15)
-        )
-
-        return ratio_error + 0.5 * size_error
-
 
     def get_paths_and_labels(self, patient_list, p_data):
         paths, labels = [], []
