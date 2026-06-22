@@ -1,6 +1,7 @@
 import os
 import glob
 import torch
+import random
 from torch.utils.data import Dataset, DataLoader
 from torchvision import transforms
 from PIL import Image
@@ -55,6 +56,7 @@ class BreaKHisDataManager:
             raise ValueError("No image files found. Please ensure the dataset path is correct.")
         
         unique_patients = list(patient_to_data.keys())
+        #random.shuffle(unique_patients)  # Optional: Shuffle patients for randomness becuase some patients may be more difficult to diagnose than others, and we want to ensure that the model is trained on a diverse set of patients.
         patient_labels = [patient_to_data[p][0][1] for p in unique_patients]
 
         train_p, temp_p, train_y, temp_y = train_test_split(

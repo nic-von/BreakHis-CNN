@@ -10,21 +10,21 @@ import training as tr
 
 if __name__ == '__main__':
     # 1. Διαχείριση Δεδομένων
-    manager = dm.BreaKHisDataManager(batch_size=98, num_workers=4)
+        # 2. Αρχικοποίηση Μοντέλου (π.χ. CustomDeepCNN ή ShallowCNN)
+    model = cnn.CustomDeepCNN()
+
+    manager = dm.BreaKHisDataManager(batch_size=128 if isinstance(model, cnn.ShallowCNN) else 96, num_workers=4, seed=840)
     manager.prepare_data()
     manager.get_dataloaders()
     manager.print_stats()
-
-    # 2. Αρχικοποίηση Μοντέλου (π.χ. CustomDeepCNN ή ShallowCNN)
-    model = cnn.CustomDeepCNN()
-
+    
     # 3. Αρχικοποίηση και Εκκίνηση του Trainer
     trainer = tr.ModelTrainer(
         model=model,
         train_loader=manager.train_loader,
         val_loader=manager.val_loader,
         learning_rate=0.0003,
-        num_epochs=20 if isinstance(model, cnn.ShallowCNN) else 30,
+        num_epochs=20 if isinstance(model, cnn.ShallowCNN) else 50,
         balanced_validation_path="best_balanced_model.pth",
         last_model_path="last_model.pth",
         best_validation_path="best_validation_model.pth"
