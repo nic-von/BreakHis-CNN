@@ -30,7 +30,7 @@ class BreakHisDataset(Dataset):
         return image, torch.tensor(label, dtype=torch.long)
 
 class BreaKHisDataManager:
-    def __init__(self, data_dir=DATA_DIR, batch_size=32, num_workers=4, seed=42):
+    def __init__(self, data_dir=DATA_DIR, batch_size=32, num_workers=4, seed=80):
         self.data_dir = data_dir
         self.batch_size = batch_size
         self.num_workers = num_workers
@@ -55,12 +55,23 @@ class BreaKHisDataManager:
             raise ValueError("No image files found. Please ensure the dataset path is correct.")
         
         unique_patients = list(patient_to_data.keys())
-
         patient_labels = [patient_to_data[p][0][1] for p in unique_patients]
 
-        train_p, temp_p, train_y, temp_y = train_test_split(unique_patients,patient_labels,test_size=0.30,random_state=self.seed,stratify=patient_labels)
+        train_p, temp_p, train_y, temp_y = train_test_split(
+            unique_patients,
+            patient_labels,
+            test_size=0.30,
+            random_state=self.seed,
+            stratify=patient_labels
+        )
 
-        val_p, test_p, val_y, test_y = train_test_split(temp_p, temp_y,test_size=0.50,random_state=self.seed,stratify=temp_y)
+        val_p, test_p, val_y, test_y = train_test_split(
+            temp_p,
+            temp_y,
+            test_size=0.50,
+            random_state=self.seed,
+            stratify=temp_y
+        )
 
         self.train_paths, self.train_labels = self.get_paths_and_labels(train_p, patient_to_data)
         self.val_paths, self.val_labels = self.get_paths_and_labels(val_p, patient_to_data)
