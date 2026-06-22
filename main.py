@@ -13,7 +13,7 @@ if __name__ == '__main__':
         # 2. Αρχικοποίηση Μοντέλου (π.χ. CustomDeepCNN ή ShallowCNN)
     model = cnn.CustomDeepCNN()
 
-    manager = dm.BreaKHisDataManager(batch_size=128 if isinstance(model, cnn.ShallowCNN) else 96, num_workers=4, seed=840)
+    manager = dm.BreaKHisDataManager(batch_size=128 if isinstance(model, cnn.ShallowCNN) else 96, num_workers=4)
     manager.prepare_data()
     manager.get_dataloaders()
     manager.print_stats()
