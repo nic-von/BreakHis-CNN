@@ -64,7 +64,9 @@ class ModelTrainer:
             self.scheduler.step(val_loss)
 
 #=============================================================================
-            # Αποθήκευση του καλύτερου μοντέλου (βάσει val accuracy)
+            # Αποθήκευση του καλύτερου μοντέλου βάσει Balanced Accuracy και Accuracy στο validation set
+            # Αποθήκευση του τελευταίου μοντέλου κάθε epoch για ασφάλεια (μπορεί να διακόψει το training)
+            
             flag_parts = []
 
             if val_bal_acc > self.best_val_balanced_acc:
