@@ -8,17 +8,30 @@ import CNNs as cnn
 import dataManager as dm
 import training as tr
 
+'''
+Βασικό script για την εκπαίδευση ενός μοντέλου CNN στο dataset BreaKHis.
+Πριν την εκτέλεση, βεβαιωθείτε ότι έχετε ορίσει σωστά τη διαδρομή του dataset και ότι τα δεδομένα είναι διαθέσιμα στη σωστή διαδρομή.
+
+Μπορείτε να επιλέξετε μεταξύ δύο μοντέλων: CustomDeepCNN ή ShallowCNN. Επίσης, μπορείτε να ρυθμίσετε το batch size, learning rate και τον αριθμό των epochs ανάλογα με τις ανάγκες σας.
+Αυτά που χρησιμοποιούνται είναι αυτά που βρήκαμε πως είναι τα καταληλότερα για το συγκεκριμένο dataset και μοντέλο.
+
+Μπορείτε να αλλάξετε το seed ανα 100 για να αποφύγετε δύσκολους ασθενείς. Επίσης μπορείτε να προσθέσετε magnification ώστε να εκπαιδευτεί σε συγκεκριμένο magnification.
+magnification - 40,100,200,400 ή 0 για όλα τα magnifications'''
+
+
 if __name__ == '__main__':
-    # 1. Διαχείριση Δεδομένων
-        # 2. Αρχικοποίηση Μοντέλου (π.χ. CustomDeepCNN ή ShallowCNN)
+    # Αρχικοποίηση Μοντέλου (choose between: CustomDeepCNN ή ShallowCNN)
     model = cnn.CustomDeepCNN()
 
+    '''Διαχείρηση δεδομένων. Εδω μπορείτε να αλλάξετε το seed ανα 100 για να αποφύγετε δύσκολους ασθενείς. 
+    Επίσης μπορείτε να προσθε΄σετε magnification ωστε να εκπαιδευτή σε συγκεκριμένο magnification. 
+    magnification - 40,100,200,400 ή 0 για όλα τα magnifications.''' 
     manager = dm.BreaKHisDataManager(batch_size=128 if isinstance(model, cnn.ShallowCNN) else 64, num_workers=4, base_seed=0)
     manager.prepare_data()
     manager.get_dataloaders()
     manager.print_stats()
     
-    # 3. Αρχικοποίηση και Εκκίνηση του Trainer
+    # Εκκίνηση του Trainer, ορισμός του lr και του αριθμού των epochs ανάλογα με το μοντέλο
     trainer = tr.ModelTrainer(
         model=model,
         train_loader=manager.train_loader,
@@ -34,7 +47,7 @@ if __name__ == '__main__':
     trained_model = trainer.train()
     trainer.plot_history()
 
-    # 4. Αξιολόγηση του καλύτερου μοντέλου στο test set
+    # Αξιολόγηση του καλύτερου μοντέλου στο test set
     tester = tr.ModelTester(trained_model, manager.test_loader, manager.test_dataset)
     tester.evaluate()
     tester.show_examples(n=12, save_path="prediction_examples.png")

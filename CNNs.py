@@ -2,6 +2,9 @@ import torch
 import torch.nn as nn
 
 class CustomDeepCNN(nn.Module):
+    '''Βαθύ δίκτυο: 4 συνελικτικά blocks με residual connections. 
+    Κρατάει χωρικά χαρακτηριστικά 1x1 στο τέλος, ώστε να έχει μεγάλη χωρητικότητα μάθησης 
+    και να μπορεί να μάθει πολύπλοκα χαρακτηριστικά από τις εικόνες.'''
     def __init__(self):
         super(CustomDeepCNN, self).__init__()
 
@@ -70,10 +73,10 @@ class CustomDeepCNN(nn.Module):
             nn.Linear(256, 128),
             nn.ReLU(),
             nn.Dropout(0.5),
-            nn.Linear(128, 2) # 2 κλάσεις: Benign, Malignant
+            nn.Linear(128, 2) 
         )
 
-        # Κοινό ReLU για χρήση μετά την πρόσθεση των residual connections
+        # ReLU για χρήση μετά την πρόσθεση των residual connections
         self.relu = nn.ReLU()
 
     def forward(self, x):
@@ -115,7 +118,7 @@ class ShallowCNN(nn.Module):
             nn.Linear(64 * 4 * 4, 128),
             nn.ReLU(),
             nn.Dropout(0.4),
-            nn.Linear(128, 2) # 2 κλάσεις: Benign, Malignant
+            nn.Linear(128, 2) 
         )
 
 

@@ -9,37 +9,34 @@ import dataManager as dm
 import training as tr
 import torch
 
+'''
+Αυτό το script χρησιμοποιείται για την αξιολόγηση ενός προεκπαιδευμένου μοντέλου στο test set. 
+Το μοντέλο που θα αξιολογηθεί πρέπει να έχει εκπαιδευτεί προηγουμένως και να έχει αποθηκευτεί σε ένα αρχείο .pth.
+Πριν την εκτέλεση, βεβαιωθείτε ότι έχετε ορίσει σωστά τη διαδρομή του αρχείου του μοντέλου (PATH) και ότι το dataset είναι διαθέσιμο στη σωστή διαδρομή.
+
+ΣΗΜΑΝΤΙΚΟ το model πρέπει να είναι το ίδιο με αυτό που χρησιμοποιήθηκε κατά την εκπαίδευση (CustomDeepCNN ή ShallowCNN). 
+Επίσης, βεβαιωθείτε ότι το base seed είναι ίδιο με αυτό που χρησιμοποιήθηκε κατά την εκπαίδευση του μοντέλου για να διασφαλιστεί η συνέπεια στα splits των δεδομένων..'''
+
 PATH = "best_validation_model.pth"
 
 if __name__ == '__main__':
     
-    # 2. Αρχικοποίηση Μοντέλου (π.χ. CustomDeepCNN ή ShallowCNN)
+    # Αρχικοποίηση Μοντέλου (choose between: CustomDeepCNN ή ShallowCNN)
     model = cnn.CustomDeepCNN()
-    trained_model = cnn.CustomDeepCNN()
 
-    # 1. Διαχείριση Δεδομένων
+    trained_model = cnn.CustomDeepCNN() if isinstance(model, cnn.CustomDeepCNN) else cnn.ShallowCNN()
+
+    # Διαχείριση Δεδομένων
     manager = dm.BreaKHisDataManager(batch_size=128 if isinstance(model, cnn.ShallowCNN) else 96, num_workers=4, base_seed=0)
     manager.prepare_data()
     manager.get_dataloaders()
     manager.print_stats()
 
 
-    # 3. Αρχικοποίηση και Εκκίνηση του Trainer
-    # trainer = tr.ModelTrainer(
-    #     model=model,
-    #     train_loader=manager.train_loader,
-    #     val_loader=manager.val_loader,
-    #     learning_rate=0.0003 if isinstance(model, cnn.ShallowCNN) else 0.0002,
-    #     num_epochs=20 if isinstance(model, cnn.ShallowCNN) else 50,
-    #     balanced_validation_path=PATH
-    # )
-
-    # # Έναρξη του training loop
-    # trained_model = trainer.train()
-    # trainer.plot_history()
+    # Φόρτωση του επιλεγμ΄΄ενου μοντέλου
     trained_model.load_state_dict(torch.load(PATH))
 
-    # 4. Αξιολόγηση του καλύτερου μοντέλου στο test set
+    # Αξιολόγηση του μοντέλου στο test set
     tester = tr.ModelTester(trained_model, manager.test_loader, manager.test_dataset)
     tester.evaluate()
     tester.show_examples(n=12, save_path="prediction_examples.png")
