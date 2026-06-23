@@ -31,14 +31,22 @@ class BreakHisDataset(Dataset):
         return image, torch.tensor(label, dtype=torch.long)
 
 class BreaKHisDataManager:
-    def __init__(self, data_dir=DATA_DIR, batch_size=32, num_workers=4, seed=0):
+    def __init__(self, data_dir=DATA_DIR, batch_size=64, num_workers=4, base_seed=0, magnification=0):
         self.data_dir = data_dir
         self.batch_size = batch_size
         self.num_workers = num_workers
-        self.seed = seed
+        self.seed = base_seed
+        self.magnification = magnification
 
     def prepare_data(self):
         all_paths = glob.glob(os.path.join(self.data_dir, "**", "*.png"), recursive=True)
+
+        if(self.magnification != 0):
+            all_paths = [p for p in all_paths if f"{self.magnification}X" in p or f"{self.magnification}x" in p]
+            if len(all_paths) == 0:
+                print(f"WARNING: No images found for magnification {self.magnification}X. Please check the dataset path and magnification value.")
+                raise ValueError(f"No images found for magnification {self.magnification}X.")
+            print(f"Χρήση μόνο magnification: {self.magnification}X")
 
         patient_to_data = {}
         for p in all_paths:
@@ -56,7 +64,6 @@ class BreaKHisDataManager:
             raise ValueError("No image files found. Please ensure the dataset path is correct.")
         
         unique_patients = list(patient_to_data.keys())
-        random.shuffle(unique_patients)
         patient_labels = [patient_to_data[p][0][1] for p in unique_patients]
 
         best_score = float("inf")
