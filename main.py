@@ -13,7 +13,7 @@ if __name__ == '__main__':
         # 2. Αρχικοποίηση Μοντέλου (π.χ. CustomDeepCNN ή ShallowCNN)
     model = cnn.CustomDeepCNN()
 
-    manager = dm.BreaKHisDataManager(batch_size=128 if isinstance(model, cnn.ShallowCNN) else 96, num_workers=4, base_seed=0, magnification=40)
+    manager = dm.BreaKHisDataManager(batch_size=128 if isinstance(model, cnn.ShallowCNN) else 64, num_workers=4, base_seed=0)
     manager.prepare_data()
     manager.get_dataloaders()
     manager.print_stats()
@@ -23,8 +23,8 @@ if __name__ == '__main__':
         model=model,
         train_loader=manager.train_loader,
         val_loader=manager.val_loader,
-        learning_rate=0.0003 if isinstance(model, cnn.ShallowCNN) else 0.0002,
-        num_epochs=20 if isinstance(model, cnn.ShallowCNN) else 50,
+        learning_rate=0.0003 if isinstance(model, cnn.ShallowCNN) else 0.0001,
+        num_epochs=20 if isinstance(model, cnn.ShallowCNN) else 30,
         balanced_validation_path="best_balanced_model.pth",
         last_model_path="last_model.pth",
         best_validation_path="best_validation_model.pth"

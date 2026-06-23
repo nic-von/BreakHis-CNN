@@ -12,7 +12,8 @@ IMAGENET_STD = [0.229, 0.224, 0.225]
 
 class ModelTrainer:
     def __init__(self, model, train_loader, val_loader, learning_rate=1e-3, num_epochs=20,
-                 class_weights=None, balanced_validation_path="best_balanced_model.pth", last_model_path="last_model.pth", best_validation_path="best_validation_model.pth"):
+                 class_weights=None, balanced_validation_path="best_balanced_model.pth", last_model_path="last_model.pth",
+                 best_validation_path="best_validation_model.pth", early_stopping=7):
         self.model = model
         self.train_loader = train_loader
         self.val_loader = val_loader
@@ -22,6 +23,8 @@ class ModelTrainer:
         self.best_validation_path = best_validation_path
         self.best_val_acc = 0.0
         self.best_val_balanced_acc = 0.0
+        self.epochs_without_improvement = 0
+        self.early_stopping_patience = early_stopping
         self.history = {"train_loss": [], "train_acc": [], "val_loss": [], "val_acc": [], "val_balanced_acc": []}
 
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -48,7 +51,7 @@ class ModelTrainer:
         weight = class_weights.to(self.device) if class_weights is not None else None
         self.criterion = nn.CrossEntropyLoss(weight=weight)
         self.optimizer = optim.AdamW(self.model.parameters(), lr=learning_rate, weight_decay=1e-2)
-        self.scheduler = optim.lr_scheduler.ReduceLROnPlateau(self.optimizer, mode='min', patience=2, factor=0.5)
+        self.scheduler = optim.lr_scheduler.ReduceLROnPlateau(self.optimizer, mode='max', patience=3, factor=0.5,  min_lr=1e-6)
 
     def train(self):
         print(f"Ξεκινάει η εκπαίδευση στο {self.device}...")
@@ -61,7 +64,7 @@ class ModelTrainer:
             self.history["val_loss"].append(val_loss)
             self.history["val_acc"].append(val_acc)
             self.history["val_balanced_acc"].append(val_bal_acc)
-            self.scheduler.step(val_loss)
+            self.scheduler.step(val_bal_acc)  # Προσαρμογή του learning rate βάσει Balanced Accuracy
 
 #=============================================================================
             # Αποθήκευση του καλύτερου μοντέλου βάσει Balanced Accuracy και Accuracy στο validation set
@@ -72,7 +75,13 @@ class ModelTrainer:
             if val_bal_acc > self.best_val_balanced_acc:
                 self.best_val_balanced_acc = val_bal_acc
                 torch.save(self.model.state_dict(), self.balanced_validation_path)
+                self.epochs_without_improvement = 0  
                 flag_parts.append("best balanced validation saved")
+            else:
+                self.epochs_without_improvement += 1
+                if self.epochs_without_improvement >= self.early_stopping_patience:
+                    print(f"\nEarly stopping: Δεν υπήρξε βελτίωση στο validation για {self.early_stopping_patience} συνεχόμενα epochs.")
+                    break
 
             if val_acc > self.best_val_acc:
                 self.best_val_acc = val_acc
