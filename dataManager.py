@@ -216,3 +216,69 @@ class BreaKHisDataManager:
         print(f"Συνολικές Εικόνες Validation: {len(self.val_paths)}  [{self._label_distribution(self.val_labels)}]")
         print(f"Συνολικές Εικόνες Test: {len(self.test_paths)}  [{self._label_distribution(self.test_labels)}]")
         print("-" * 60)
+
+#==================================================================================
+#SECTION FOR THE ENCODER AND SSL MODEL
+
+#----------------------------------------------------------------------------------
+
+
+class SimCLRDataset(Dataset):
+    """
+    Dataset για self-supervised learning.
+    Για κάθε εικόνα επιστρέφει δύο διαφορετικές augmented εκδοχές.
+    Δεν χρησιμοποιεί labels.
+    """
+
+    def __init__(self, file_paths, transform):
+        self.file_paths = file_paths
+        self.transform = transform
+
+    def __len__(self):
+        return len(self.file_paths)
+
+    def __getitem__(self, idx):
+        img_path = self.file_paths[idx]
+        image = Image.open(img_path).convert("RGB")
+
+        view1 = self.transform(image)
+        view2 = self.transform(image)
+
+        return view1, view2
+    
+#-------------------------------------------------------------
+# Helper fuction to create a DataLoader for SimCLR pretraining    
+def get_simclr_loader(file_paths, batch_size=64, num_workers=4):
+    simclr_transform = transforms.Compose([
+        transforms.Resize((IMG_SIZE, IMG_SIZE)),
+        transforms.RandomResizedCrop(IMG_SIZE, scale=(0.6, 1.0)),
+        transforms.RandomHorizontalFlip(),
+        transforms.RandomVerticalFlip(),
+        transforms.RandomRotation(20),
+        transforms.ColorJitter(
+            brightness=0.4,
+            contrast=0.4,
+            saturation=0.4,
+            hue=0.1
+        ),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD)
+    ])
+
+    dataset = SimCLRDataset(file_paths, transform=simclr_transform)
+
+    pin_memory = torch.cuda.is_available()
+
+    kwargs = dict(
+        batch_size=batch_size,
+        shuffle=True,
+        num_workers=num_workers,
+        pin_memory=pin_memory
+    )
+
+    if num_workers > 0:
+        kwargs.update(persistent_workers=True, prefetch_factor=2)
+
+    loader = DataLoader(dataset, **kwargs)
+
+    return loader

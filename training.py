@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 import torch
 import torch.nn as nn
 import torch.optim as optim
+import torch.nn.functional as F
 from sklearn.metrics import confusion_matrix, classification_report, balanced_accuracy_score
 
 CLASS_NAMES = ["Benign", "Malignant"]
@@ -201,6 +202,120 @@ class ModelTrainer:
 
         print(f"-> Αποθηκεύτηκαν τα training curves στο: {os.path.abspath(save_path)}")
         
+
+#==================================================================================
+#SECTION FOR THE ENCODER AND SSL MODEL
+
+#----------------------------------------------------------------------------------
+
+
+class NTXentLoss(nn.Module):
+    """
+    Contrastive loss τύπου SimCLR.
+    Θετικά ζεύγη: δύο augmentations της ίδιας εικόνας.
+    Αρνητικά ζεύγη: όλες οι υπόλοιπες εικόνες του batch.
+    """
+
+    def __init__(self, temperature=0.5):
+        super(NTXentLoss, self).__init__()
+        self.temperature = temperature
+
+    def forward(self, z_i, z_j):
+        batch_size = z_i.size(0)
+
+        z = torch.cat([z_i, z_j], dim=0)
+        z = F.normalize(z, dim=1)
+
+        similarity_matrix = torch.matmul(z, z.T) / self.temperature
+
+        mask = torch.eye(2 * batch_size, dtype=torch.bool, device=z.device)
+        similarity_matrix = similarity_matrix.masked_fill(mask, -9e15)
+
+        positives = torch.cat([
+            torch.diag(similarity_matrix, batch_size),
+            torch.diag(similarity_matrix, -batch_size)
+        ], dim=0)
+
+        numerator = torch.exp(positives)
+        denominator = torch.exp(similarity_matrix).sum(dim=1)
+
+        loss = -torch.log(numerator / denominator)
+        return loss.mean()
+    
+#-------------------------------------------------------------
+# τo self-supervised pretraining και fine-tuning μοντέλο    
+
+class SimCLRTrainer:
+    """
+    Trainer για self-supervised pretraining.
+    Εκπαιδεύει μόνο encoder + projection head, χωρίς labels.
+    """
+
+    def __init__(
+        self,
+        model,
+        ssl_loader,
+        learning_rate=1e-4,
+        num_epochs=50,
+        temperature=0.5,
+        save_path="pretrained_encoder.pth"
+    ):
+        self.model = model
+        self.ssl_loader = ssl_loader
+        self.learning_rate = learning_rate
+        self.num_epochs = num_epochs
+        self.save_path = save_path
+
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.model = self.model.to(self.device)
+
+        self.criterion = NTXentLoss(temperature=temperature)
+        self.optimizer = optim.AdamW(
+            self.model.parameters(),
+            lr=learning_rate,
+            weight_decay=1e-2
+        )
+
+    def train(self):
+        print(f"Ξεκινάει self-supervised pretraining στο {self.device}...")
+
+        for epoch in range(self.num_epochs):
+            self.model.train()
+            running_loss = 0.0
+
+            for view1, view2 in self.ssl_loader:
+                view1 = view1.to(self.device, non_blocking=True)
+                view2 = view2.to(self.device, non_blocking=True)
+
+                self.optimizer.zero_grad(set_to_none=True)
+
+                z1 = self.model(view1)
+                z2 = self.model(view2)
+
+                loss = self.criterion(z1, z2)
+
+                loss.backward()
+                self.optimizer.step()
+
+                running_loss += loss.item()
+
+            avg_loss = running_loss / len(self.ssl_loader)
+
+            print(
+                f"SSL Epoch [{epoch + 1}/{self.num_epochs}] "
+                f"Loss: {avg_loss:.4f}"
+            )
+
+        torch.save(self.model.encoder.state_dict(), self.save_path)
+        print(f"Αποθηκεύτηκε ο pretrained encoder στο: {os.path.abspath(self.save_path)}")
+
+        return self.model.encoder
+
+#----------------------------------------------------------------------------------
+
+#End of section for the encoder and SSL model
+#==================================================================================
+
 class ModelTester:
     """Αξιολόγηση του εκπαιδευμένου μοντέλου στο test set + οπτικά παραδείγματα."""
 
