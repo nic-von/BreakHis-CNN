@@ -13,12 +13,13 @@ IMAGENET_STD = [0.229, 0.224, 0.225]
 
 class ModelTrainer:
     def __init__(self, model, train_loader, val_loader, learning_rate=1e-3, num_epochs=20,
-                 class_weights=None, balanced_validation_path="best_balanced_model.pth", last_model_path="last_model.pth",
+                 class_weights=None, save_path=None, balanced_validation_path="best_balanced_model.pth", last_model_path="last_model.pth",
                  best_validation_path="best_validation_model.pth", early_stopping=7):
         self.model = model
         self.train_loader = train_loader
         self.val_loader = val_loader
         self.num_epochs = num_epochs
+        self.save_path = save_path
         self.balanced_validation_path = balanced_validation_path
         self.last_model_path = last_model_path
         self.best_validation_path = best_validation_path
@@ -75,7 +76,7 @@ class ModelTrainer:
 
             if val_bal_acc > self.best_val_balanced_acc:
                 self.best_val_balanced_acc = val_bal_acc
-                torch.save(self.model.state_dict(), self.balanced_validation_path)
+                torch.save(self.model.state_dict(), self.save_path + "/" + self.balanced_validation_path)
                 self.epochs_without_improvement = 0  
                 flag_parts.append("best balanced validation saved")
             else:
@@ -86,7 +87,7 @@ class ModelTrainer:
 
             if val_acc > self.best_val_acc:
                 self.best_val_acc = val_acc
-                torch.save(self.model.state_dict(), self.best_validation_path)
+                torch.save(self.model.state_dict(), self.save_path + "/" + self.best_validation_path)
                 flag_parts.append("best validation saved")
 
             flag = ""
@@ -97,19 +98,19 @@ class ModelTrainer:
                   f"Train Loss: {train_loss:.4f} - Train Acc: {train_acc:.2f}% | "
                   f"Val Loss: {val_loss:.4f} - Val Acc: {val_acc:.2f}% - Val Balanced Acc: {val_bal_acc:.2f}%{flag}")
 
-        torch.save(self.model.state_dict(), self.last_model_path)
+        torch.save(self.model.state_dict(), self.save_path + "/" + self.last_model_path)
 #================================================================================
 
         print(f"\nΟλοκληρώθηκε. Καλύτερο Val Acc: {self.best_val_acc:.2f}% "
-              f"(αποθηκεύτηκε στο {os.path.abspath(self.best_validation_path)})")
+              f"(αποθηκεύτηκε στο {os.path.abspath(self.save_path + '/' + self.best_validation_path)})")
         
         print(f"\nΟλοκληρώθηκε. Καλύτερο Val Balanced Acc: {self.best_val_balanced_acc:.2f}% "
-              f"(αποθηκεύτηκε στο {os.path.abspath(self.balanced_validation_path)})")
+              f"(αποθηκεύτηκε στο {os.path.abspath(self.save_path + '/' + self.balanced_validation_path)})")
 
-        print(f"Τελευταίο μοντέλο αποθηκεύτηκε στο: {os.path.abspath(self.last_model_path)}")
+        print(f"Τελευταίο μοντέλο αποθηκεύτηκε στο: {os.path.abspath(self.save_path + '/' + self.last_model_path)}")
 
         # Επαναφορά των βαρών του καλύτερου μοντέλου
-        self.model.load_state_dict(torch.load(self.balanced_validation_path))
+        self.model.load_state_dict(torch.load(self.save_path + '/' + self.balanced_validation_path))
         return self.model
 
     def _train_epoch(self):
@@ -170,7 +171,9 @@ class ModelTrainer:
 
         return avg_loss, acc, bal_acc
     
-    def plot_history(self, save_path="training_curves.png"):
+    def plot_history(self, save_path=None):
+        if save_path is None:
+            save_path = self.save_path + "/training_curves.png"
         epochs = range(1, len(self.history["train_loss"]) + 1)
 
         plt.figure(figsize=(10, 4))
@@ -319,10 +322,11 @@ class SimCLRTrainer:
 class ModelTester:
     """Αξιολόγηση του εκπαιδευμένου μοντέλου στο test set + οπτικά παραδείγματα."""
 
-    def __init__(self, model, test_loader, test_dataset, device=None):
+    def __init__(self, model, test_loader, test_dataset, save_path, device=None):
         self.model = model
         self.test_loader = test_loader
         self.test_dataset = test_dataset
+        self.save_path = save_path
         self.device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.model = self.model.to(self.device)
 
@@ -360,7 +364,9 @@ class ModelTester:
         self._save_confusion_matrix(cm)
         return acc, cm
 
-    def _save_confusion_matrix(self, cm, save_path="confusion_matrix.png"):
+    def _save_confusion_matrix(self, cm, save_path=None):
+        if save_path is None:
+            save_path = self.save_path + "/confusion_matrix.png"
         fig, ax = plt.subplots(figsize=(5, 4.5))
         im = ax.imshow(cm, cmap="Blues")
         ax.set_xticks(range(len(CLASS_NAMES)), labels=CLASS_NAMES)
@@ -380,7 +386,7 @@ class ModelTester:
         print(f"-> Αποθηκεύτηκε confusion matrix στο: {os.path.abspath(save_path)}")
 
     @torch.no_grad()
-    def show_examples(self, n=8, save_path="test_predictions.png"):
+    def show_examples(self, n=8, save_path=None):
         """Επιλέγει τυχαίες test εικόνες, τις ταξινομεί και αποθηκεύει εικόνα με Πρόβλεψη vs Αληθινό."""
         self.model.eval()
         idxs = np.random.choice(len(self.test_dataset), size=min(n, len(self.test_dataset)), replace=False)

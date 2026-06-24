@@ -18,15 +18,16 @@ import training as tr
 Μπορείτε να αλλάξετε το seed ανα 100 για να αποφύγετε δύσκολους ασθενείς. Επίσης μπορείτε να προσθέσετε magnification ώστε να εκπαιδευτεί σε συγκεκριμένο magnification.
 magnification - 40,100,200,400 ή 0 για όλα τα magnifications'''
 
+SAVE_PATH = "trainings/ShallowCNN/magnification_100/base_seed-200"
 
 if __name__ == '__main__':
     # Αρχικοποίηση Μοντέλου (choose between: CustomDeepCNN ή ShallowCNN)
-    model = cnn.CustomDeepCNN()
+    model = cnn.ShallowCNN()
 
     '''Διαχείρηση δεδομένων. Εδω μπορείτε να αλλάξετε το seed ανα 100 για να αποφύγετε δύσκολους ασθενείς. 
     Επίσης μπορείτε να προσθε΄σετε magnification ωστε να εκπαιδευτή σε συγκεκριμένο magnification. 
     magnification - 40,100,200,400 ή 0 για όλα τα magnifications.''' 
-    manager = dm.BreaKHisDataManager(batch_size=128 if isinstance(model, cnn.ShallowCNN) else 64, num_workers=4, base_seed=800)
+    manager = dm.BreaKHisDataManager(batch_size=128 if isinstance(model, cnn.ShallowCNN) else 64, num_workers=4, base_seed=200, magnification=100)
     manager.prepare_data()
     manager.get_dataloaders()
     manager.print_stats()
@@ -38,6 +39,7 @@ if __name__ == '__main__':
         val_loader=manager.val_loader,
         learning_rate=0.0003 if isinstance(model, cnn.ShallowCNN) else 0.0001,
         num_epochs=20 if isinstance(model, cnn.ShallowCNN) else 30,
+        save_path=SAVE_PATH,
         balanced_validation_path="best_balanced_model.pth",
         last_model_path="last_model.pth",
         best_validation_path="best_validation_model.pth"
@@ -48,6 +50,6 @@ if __name__ == '__main__':
     trainer.plot_history()
 
     # Αξιολόγηση του καλύτερου μοντέλου στο test set
-    tester = tr.ModelTester(trained_model, manager.test_loader, manager.test_dataset)
+    tester = tr.ModelTester(trained_model, manager.test_loader, manager.test_dataset, save_path=SAVE_PATH)
     tester.evaluate()
-    tester.show_examples(n=12, save_path="prediction_examples.png")
+    tester.show_examples(n=12, save_path=SAVE_PATH + "/prediction_examples.png")
