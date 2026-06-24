@@ -14,10 +14,10 @@ import torch
 Το μοντέλο που θα αξιολογηθεί πρέπει να έχει εκπαιδευτεί προηγουμένως και να έχει αποθηκευτεί σε ένα αρχείο .pth.
 Πριν την εκτέλεση, βεβαιωθείτε ότι έχετε ορίσει σωστά τη διαδρομή του αρχείου του μοντέλου (PATH) και ότι το dataset είναι διαθέσιμο στη σωστή διαδρομή.
 
-ΣΗΜΑΝΤΙΚΟ το model πρέπει να είναι το ίδιο με αυτό που χρησιμοποιήθηκε κατά την εκπαίδευση (CustomDeepCNN ή ShallowCNN). 
+ΣΗΜΑΝΤΙΚΟ το model πρέπει να είναι το ίδιο με αυτό που χρησιμοποιήθηκε κατά την εκπαίδευση (CustomDeepCNN ή ShallowCNN ή SSLClassifier). 
 Επίσης, βεβαιωθείτε ότι το base seed είναι ίδιο με αυτό που χρησιμοποιήθηκε κατά την εκπαίδευση του μοντέλου για να διασφαλιστεί η συνέπεια στα splits των δεδομένων..'''
 
-PATH = "best_validation_model.pth"
+PATH = "last_model.pth"
 
 if __name__ == '__main__':
     
@@ -27,7 +27,7 @@ if __name__ == '__main__':
     trained_model = cnn.CustomDeepCNN() if isinstance(model, cnn.CustomDeepCNN) else cnn.ShallowCNN()
 
     # Διαχείριση Δεδομένων
-    manager = dm.BreaKHisDataManager(batch_size=128 if isinstance(model, cnn.ShallowCNN) else 96, num_workers=4, base_seed=0)
+    manager = dm.BreaKHisDataManager(batch_size=128 if isinstance(model, cnn.ShallowCNN) else 64, num_workers=4, base_seed=100)
     manager.prepare_data()
     manager.get_dataloaders()
     manager.print_stats()

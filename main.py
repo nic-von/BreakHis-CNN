@@ -26,7 +26,7 @@ if __name__ == '__main__':
     '''Διαχείρηση δεδομένων. Εδω μπορείτε να αλλάξετε το seed ανα 100 για να αποφύγετε δύσκολους ασθενείς. 
     Επίσης μπορείτε να προσθε΄σετε magnification ωστε να εκπαιδευτή σε συγκεκριμένο magnification. 
     magnification - 40,100,200,400 ή 0 για όλα τα magnifications.''' 
-    manager = dm.BreaKHisDataManager(batch_size=128 if isinstance(model, cnn.ShallowCNN) else 64, num_workers=4, base_seed=0)
+    manager = dm.BreaKHisDataManager(batch_size=128 if isinstance(model, cnn.ShallowCNN) else 64, num_workers=4, base_seed=800)
     manager.prepare_data()
     manager.get_dataloaders()
     manager.print_stats()
