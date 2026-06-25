@@ -174,6 +174,7 @@ class ModelTrainer:
     def plot_history(self, save_path=None):
         if save_path is None:
             save_path = self.save_path + "/training_curves.png"
+        else: save_path = os.path.join(save_path, "training_curves.png")
         epochs = range(1, len(self.history["train_loss"]) + 1)
 
         plt.figure(figsize=(10, 4))
@@ -367,6 +368,7 @@ class ModelTester:
     def _save_confusion_matrix(self, cm, save_path=None):
         if save_path is None:
             save_path = self.save_path + "/confusion_matrix.png"
+        else: save_path = os.path.join(save_path, "confusion_matrix.png")
         fig, ax = plt.subplots(figsize=(5, 4.5))
         im = ax.imshow(cm, cmap="Blues")
         ax.set_xticks(range(len(CLASS_NAMES)), labels=CLASS_NAMES)
@@ -387,7 +389,10 @@ class ModelTester:
 
     @torch.no_grad()
     def show_examples(self, n=8, save_path=None):
-        """Επιλέγει τυχαίες test εικόνες, τις ταξινομεί και αποθηκεύει εικόνα με Πρόβλεψη vs Αληθινό."""
+        if save_path is None:
+            save_path = self.save_path + "/prediction_examples.png"
+        else: 
+            save_path = os.path.join(save_path, "prediction_examples.png")
         self.model.eval()
         idxs = np.random.choice(len(self.test_dataset), size=min(n, len(self.test_dataset)), replace=False)
 

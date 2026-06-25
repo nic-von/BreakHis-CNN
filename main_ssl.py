@@ -19,12 +19,14 @@ Mπορείτε να ρυθμίσετε το batch size, learning rate και τ
 Μπορείτε να αλλάξετε το seed ανα 100 για να αποφύγετε δύσκολους ασθενείς. Επίσης μπορείτε να προσθέσετε magnification ώστε να εκπαιδευτεί σε συγκεκριμένο magnification.
 magnification - 40,100,200,400 ή 0 για όλα τα magnifications'''
 
+SAVE_PATH = "trainings/encoder/magnification_100/base_seed-100"
+
 if __name__ == "__main__":
 
     # ------------------------------------------------------------
     # 1. Data preparation
     # ------------------------------------------------------------
-    manager = dm.BreaKHisDataManager(batch_size=64,num_workers=4,base_seed=100,magnification=0)
+    manager = dm.BreaKHisDataManager(batch_size=64,num_workers=4,base_seed=100,magnification=100)
     manager.prepare_data()
     manager.get_dataloaders()
     manager.print_stats()
@@ -41,6 +43,7 @@ if __name__ == "__main__":
     ssl_trainer = tr.SimCLRTrainer( model=simclr_model, ssl_loader=ssl_loader, learning_rate=1e-4,num_epochs=20,temperature=0.5,save_path="pretrained_encoder.pth")
 
     pretrained_encoder = ssl_trainer.train()
+      
 
     # 3. Fine-tuning με labels Benign/Malignant
     classifier_model = cnn.SSLClassifier(encoder=pretrained_encoder,feature_dim=256,num_classes=2)
@@ -51,16 +54,17 @@ if __name__ == "__main__":
         val_loader=manager.val_loader,
         learning_rate=1e-4,
         num_epochs=30,
+        save_path=SAVE_PATH,
         balanced_validation_path="best_ssl_balanced_model.pth",
         last_model_path="last_ssl_model.pth",
         best_validation_path="best_ssl_validation_model.pth"
     )
 
     trained_model = fine_tuner.train()
-    fine_tuner.plot_history(save_path="ssl_finetuning_curves.png")
+    fine_tuner.plot_history()
 
 
     # 4. Evaluation στο test set
-    tester = tr.ModelTester(trained_model, manager.test_loader,manager.test_dataset)
+    tester = tr.ModelTester(trained_model, manager.test_loader,manager.test_dataset, save_path=SAVE_PATH)
     tester.evaluate()
-    tester.show_examples(n=12, save_path="ssl_prediction_examples.png")
+    tester.show_examples(n=12)
